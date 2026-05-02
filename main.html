@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SadakSense | Data Processing</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        display: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            orange: '#ea580c',
+                            dark: '#09090b',
+                            muted: '#71717a',
+                            surface: '#ffffff',
+                            bg: '#f4f4f5',
+                            success: '#10b981',
+                            warning: '#f59e0b',
+                            danger: '#ef4444'
+                        }
+                    },
+                    boxShadow: {
+                        'bento': '0 4px 24px -4px rgba(0, 0, 0, 0.04)',
+                        'bento-hover': '0 12px 32px -4px rgba(0, 0, 0, 0.08)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #f4f4f5;
+            color: #09090b;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .bento-card {
+            background: #ffffff;
+            border: 1px solid #e4e4e7;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.04);
+            overflow: hidden;
+        }
+
+        .noise-bg {
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E");
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Drag and Drop Area */
+        .dropzone {
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='24' ry='24' stroke='%23d4d4d8' stroke-width='3' stroke-dasharray='12%2c 12' stroke-dashoffset='0' stroke-linecap='square'/%3e%3c/svg%3e");
+            border-radius: 24px;
+        }
+        
+        .dropzone.dragover {
+            background-color: rgba(234, 88, 12, 0.03);
+            background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='24' ry='24' stroke='%23ea580c' stroke-width='4' stroke-dasharray='12%2c 12' stroke-dashoffset='0' stroke-linecap='square'/%3e%3c/svg%3e");
+            transform: scale(1.02);
+        }
+
+        /* Loader Animations */
+        .loader-ring {
+            transform-origin: center;
+            animation: spin 2s linear infinite;
+        }
+        .loader-ring-reverse {
+            transform-origin: center;
+            animation: spin-reverse 3s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        @keyframes spin-reverse { 100% { transform: rotate(-360deg); } }
+        
+        .scanline {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 4px;
+            background: #ea580c;
+            box-shadow: 0 0 15px #ea580c, 0 0 30px #ea580c;
+            animation: scan-vertical 3s ease-in-out infinite;
+            z-index: 20;
+            opacity: 0.8;
+        }
+        @keyframes scan-vertical {
+            0% { top: 0%; }
+            50% { top: 100%; }
+            100% { top: 0%; }
+        }
+
+        .data-stream {
+            mask-image: linear-gradient(to bottom, transparent, black, transparent);
+        }
+    </style>
+</head>
+<body class="selection:bg-brand-orange selection:text-white">
+
+    <div class="noise-bg"></div>
+    
+    <!-- Navigation -->
+    <nav class="w-full px-6 py-6 absolute top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="window.location.href='landing.html'">
+                <div class="w-8 h-8 rounded-full bg-brand-dark flex items-center justify-center text-white">
+                    <i data-lucide="satellite" class="w-4 h-4"></i>
+                </div>
+                <span class="font-display font-bold text-xl tracking-tight text-brand-dark">SadakSense</span>
+            </div>
+            
+            <button onclick="window.location.href='game.html'" class="bg-brand-dark text-white px-5 py-2.5 rounded-full font-medium text-sm hover:bg-brand-orange hover:shadow-lg hover:shadow-orange-500/20 transition-all duration-300 transform hover:-translate-y-0.5 flex items-center gap-2">
+                <i data-lucide="box" class="w-4 h-4"></i> 3D Visualizer
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow flex items-center justify-center pt-24 pb-12 px-6 w-full max-w-7xl mx-auto relative">
+        
+        <!-- SECTION 1: UPLOAD -->
+        <div id="upload-section" class="w-full max-w-4xl w-full flex flex-col items-center">
+            <div class="text-center mb-10">
+                <h1 class="font-display text-4xl md:text-5xl font-bold text-brand-dark mb-4 tracking-tight">Feed the Engine</h1>
+                <p class="text-brand-muted text-lg">Upload satellite imagery, drone footage, or dashcam video to extract infrastructure intelligence.</p>
+            </div>
+
+            <div id="dropzone" class="dropzone w-full h-[400px] flex flex-col items-center justify-center cursor-pointer bg-white hover:bg-zinc-50 relative group overflow-hidden shadow-sm">
+                <input type="file" id="file-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" accept="image/*,video/*">
+                
+                <div class="w-20 h-20 rounded-full bg-zinc-100 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:bg-orange-50 transition-all duration-300 text-zinc-400 group-hover:text-brand-orange">
+                    <i data-lucide="cloud-upload" class="w-10 h-10"></i>
+                </div>
+                <h3 class="font-display text-2xl font-bold text-brand-dark mb-2">Drag & Drop media here</h3>
+                <p class="text-brand-muted font-medium mb-6">or click to browse from your computer</p>
+                
+                <div class="flex gap-4 text-xs font-mono font-bold text-zinc-400">
+                    <span class="px-3 py-1 bg-zinc-100 rounded-md">.JPG</span>
+                    <span class="px-3 py-1 bg-zinc-100 rounded-md">.PNG</span>
+                    <span class="px-3 py-1 bg-zinc-100 rounded-md">.MP4</span>
+                </div>
+            </div>
+            
+            <div class="mt-8 text-center text-sm font-mono text-zinc-400">
+                <p>💡 Tip: Use prefixes for testing (e.g., <span class="text-brand-dark font-bold">s_</span>image.jpg, <span class="text-brand-dark font-bold">m_</span>video.mp4, <span class="text-brand-dark font-bold">d_</span>crack.png)</p>
+            </div>
+        </div>
+
+        <!-- SECTION 2: PROCESSING (Hidden by default) -->
+        <div id="processing-section" class="hidden w-full max-w-2xl flex flex-col items-center justify-center text-center">
+            <!-- Cool SVG Loader -->
+            <div class="relative w-64 h-64 mb-12">
+                <!-- Outer Dashed Ring -->
+                <svg class="absolute inset-0 w-full h-full loader-ring" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="48" fill="none" stroke="#ea580c" stroke-width="1" stroke-dasharray="4 4" opacity="0.5"/>
+                </svg>
+                <!-- Inner Solid Ring -->
+                <svg class="absolute inset-0 w-full h-full loader-ring-reverse" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" fill="none" stroke="#09090b" stroke-width="2" stroke-dasharray="60 40" stroke-linecap="round"/>
+                </svg>
+                <!-- Center Icon / Image Box -->
+                <div class="absolute inset-0 m-auto w-24 h-24 bg-white rounded-2xl shadow-lg border border-zinc-200 flex items-center justify-center overflow-hidden">
+                    <div id="processing-preview-icon"><i data-lucide="cpu" class="w-8 h-8 text-brand-orange animate-pulse"></i></div>
+                    <div id="processing-preview" class="absolute inset-0 bg-cover bg-center opacity-30 mix-blend-multiply"></div>
+                </div>
+            </div>
+
+            <h2 id="processing-text" class="font-display text-3xl font-bold text-brand-dark mb-2 tracking-tight">Initiating Engine...</h2>
+            <p id="processing-subtext" class="font-mono text-brand-muted text-sm mb-8 h-5">Establishing neural pathways</p>
+
+            <div class="w-full h-2 bg-zinc-200 rounded-full overflow-hidden">
+                <div id="progress-bar" class="h-full bg-brand-orange w-0 rounded-full relative">
+                    <div class="absolute right-0 top-0 bottom-0 w-10 bg-white opacity-30 blur-sm"></div>
+                </div>
+            </div>
+            <div class="w-full flex justify-between mt-2 font-mono text-xs font-bold text-zinc-400 uppercase tracking-widest">
+                <span>System Loading</span>
+                <span id="progress-pct">0%</span>
+            </div>
+        </div>
+
+        <!-- SECTION 3: RESULTS (Hidden by default) -->
+        <div id="results-section" class="hidden w-full">
+            <div class="flex justify-between items-end mb-8">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-widest mb-3">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Analysis Complete
+                    </div>
+                    <h2 class="font-display text-4xl font-bold text-brand-dark tracking-tight">Diagnostic Report</h2>
+                </div>
+                <button onclick="resetApp()" class="text-brand-muted hover:text-brand-dark font-medium text-sm flex items-center gap-2 transition-colors">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Analyze Another
+                </button>
+            </div>
+
+            <!-- Bento Grid Results -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                
+                <!-- Media Preview Card -->
+                <div class="bento-card md:col-span-1 p-2 relative group result-item">
+                    <div class="w-full h-[300px] md:h-full rounded-xl overflow-hidden relative bg-zinc-900 border border-zinc-100">
+                        <div id="result-media-container" class="w-full h-full relative">
+                            <!-- Image/Video injected here -->
+                        </div>
+                        <div class="scanline"></div>
+                        
+                        <!-- Dynamic Overlay Tag -->
+                        <div class="absolute top-4 left-4 bg-brand-dark/80 backdrop-blur text-white text-xs font-mono px-3 py-1.5 rounded border border-white/10 flex items-center gap-2">
+                            <i data-lucide="file-check" class="w-3 h-3 text-brand-orange"></i>
+                            <span id="file-name-display">filename.jpg</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Data Card -->
+                <div class="bento-card md:col-span-2 p-8 result-item relative overflow-hidden flex flex-col justify-between">
+                    <!-- Background Watermark -->
+                    <i id="status-icon-bg" data-lucide="activity" class="absolute -right-10 -top-10 w-64 h-64 text-zinc-50 opacity-50 pointer-events-none"></i>
+                    
+                    <div>
+                        <div class="flex justify-between items-start mb-6 relative z-10">
+                            <div>
+                                <h3 class="text-sm font-bold text-brand-muted uppercase tracking-widest mb-1">Surface Condition</h3>
+                                <div id="road-status-title" class="font-display text-4xl font-bold text-brand-dark">Evaluating...</div>
+                            </div>
+                            <div id="rqi-badge" class="px-4 py-2 rounded-xl border flex flex-col items-center">
+                                <span class="text-[10px] font-bold uppercase tracking-widest mb-1 opacity-80">RQI Score</span>
+                                <span id="rqi-value" class="font-display text-3xl font-bold">0.0</span>
+                            </div>
+                        </div>
+
+                        <p id="road-recommendation" class="text-brand-muted text-lg mb-8 max-w-lg relative z-10">...</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 relative z-10 border-t border-zinc-100 pt-6">
+                        <div>
+                            <div class="flex items-center gap-2 text-brand-muted text-xs font-bold uppercase tracking-widest mb-2">
+                                <i data-lucide="gauge" class="w-4 h-4"></i> Estimated Speed
+                            </div>
+                            <div class="flex items-baseline gap-1">
+                                <span id="speed-value" class="font-display text-5xl font-bold text-brand-dark">0</span>
+                                <span class="text-lg font-medium text-brand-muted">km/h</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-zinc-100 rounded-full mt-3 overflow-hidden">
+                                <div id="speed-bar" class="h-full bg-brand-dark w-0 transition-all duration-1000 ease-out"></div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center gap-2 text-brand-muted text-xs font-bold uppercase tracking-widest mb-2">
+                                <i data-lucide="alert-triangle" class="w-4 h-4"></i> Congestion Level
+                            </div>
+                            <div id="congestion-level" class="font-display text-3xl font-bold text-brand-dark mt-3">...</div>
+                            <div class="flex gap-1 mt-4">
+                                <div id="cong-bar-1" class="h-1.5 flex-1 bg-zinc-100 rounded-full"></div>
+                                <div id="cong-bar-2" class="h-1.5 flex-1 bg-zinc-100 rounded-full"></div>
+                                <div id="cong-bar-3" class="h-1.5 flex-1 bg-zinc-100 rounded-full"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Raw Data Stream (Decorative/Aesthetic) -->
+                <div class="bento-card md:col-span-3 p-6 bg-brand-dark text-white result-item flex flex-col md:flex-row gap-8 items-center">
+                    <div class="w-full md:w-1/3">
+                        <h4 class="font-display text-lg font-bold mb-2 flex items-center gap-2">
+                            <i data-lucide="terminal" class="w-4 h-4 text-brand-orange"></i> Extracted Telemetry
+                        </h4>
+                        <p class="text-zinc-400 text-sm">Metadata and heuristic rules applied during analysis sequence.</p>
+                    </div>
+                    <div class="w-full md:w-2/3 h-24 overflow-hidden relative data-stream font-mono text-xs text-brand-orange leading-relaxed opacity-80" id="terminal-stream">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        // DOM Elements
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+        
+        const uploadSection = document.getElementById('upload-section');
+        const processingSection = document.getElementById('processing-section');
+        const resultsSection = document.getElementById('results-section');
+        
+        // Processing Elements
+        const procText = document.getElementById('processing-text');
+        const procSubtext = document.getElementById('processing-subtext');
+        const progressBar = document.getElementById('progress-bar');
+        const progressPct = document.getElementById('progress-pct');
+        const procPreview = document.getElementById('processing-preview');
+        const procPreviewIcon = document.getElementById('processing-preview-icon');
+
+        // Result Elements
+        const mediaContainer = document.getElementById('result-media-container');
+        const fileNameDisplay = document.getElementById('file-name-display');
+        const statusTitle = document.getElementById('road-status-title');
+        const rqiValue = document.getElementById('rqi-value');
+        const rqiBadge = document.getElementById('rqi-badge');
+        const recommendation = document.getElementById('road-recommendation');
+        const speedValue = document.getElementById('speed-value');
+        const speedBar = document.getElementById('speed-bar');
+        const congestionLevel = document.getElementById('congestion-level');
+        const congBars = [document.getElementById('cong-bar-1'), document.getElementById('cong-bar-2'), document.getElementById('cong-bar-3')];
+        const statusIconBg = document.getElementById('status-icon-bg');
+        const terminalStream = document.getElementById('terminal-stream');
+
+        // Drag & Drop Events
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropzone.addEventListener(eventName, () => dropzone.classList.add('dragover'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropzone.addEventListener(eventName, () => dropzone.classList.remove('dragover'), false);
+        });
+
+        dropzone.addEventListener('drop', handleDrop, false);
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files), false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles(files);
+        }
+
+        function handleFiles(files) {
+            if(files.length > 0) {
+                const file = files[0];
+                // Widen acceptance criteria so video/audio files with 's', 'm', 'd' trigger properly
+                const isVideo = file.type.startsWith('video/') || file.name.match(/\.(mp4|webm|ogg|mov|mkv)$/i);
+                processFile(file, isVideo);
+            }
+        }
+
+        // --- CORE LOGIC ---
+
+        function processFile(file, isVideo) {
+            let filename = file.name.toLowerCase();
+            fileNameDisplay.textContent = file.name;
+
+            // Generate Object URL for preview safely
+            let objectUrl;
+            try {
+                objectUrl = URL.createObjectURL(file);
+                if (!isVideo) {
+                    procPreview.style.backgroundImage = `url(${objectUrl})`;
+                    procPreviewIcon.classList.add('hidden');
+                } else {
+                    procPreview.style.backgroundImage = 'none';
+                    procPreviewIcon.classList.remove('hidden');
+                    procPreviewIcon.innerHTML = `<i data-lucide="film" class="w-8 h-8 text-brand-muted animate-pulse"></i>`;
+                    lucide.createIcons();
+                }
+            } catch(e) {
+                console.error("Error creating Object URL", e);
+            }
+
+            // Determine Data based strictly on filename starting characters
+            let data = {};
+            
+            if (filename.startsWith('s')) {
+                data = {
+                    type: 'Smooth Road',
+                    rqi: (8.5 + Math.random() * 1.4).toFixed(1), // 8.5 - 9.9
+                    speed: Math.floor(50 + Math.random() * 11), // 50 - 60
+                    congestion: 'Low',
+                    congLevel: 1,
+                    colorClass: 'text-emerald-500',
+                    bgClass: 'bg-emerald-50 border-emerald-200',
+                    icon: 'check-circle',
+                    message: "Optimal conditions detected. Safe for standard speed limits. No immediate infrastructure maintenance required."
+                };
+            } else if (filename.startsWith('m')) {
+                data = {
+                    type: 'Moderate Wear',
+                    rqi: (4.5 + Math.random() * 2.5).toFixed(1), // 4.5 - 7.0
+                    speed: Math.floor(30 + Math.random() * 11), // 30 - 40
+                    congestion: 'Medium',
+                    congLevel: 2,
+                    colorClass: 'text-amber-500',
+                    bgClass: 'bg-amber-50 border-amber-200',
+                    icon: 'alert-circle',
+                    message: "Minor surface defects identified. Caution advised. Recommend scheduling standard municipal inspection within 90 days."
+                };
+            } else if (filename.startsWith('d')) {
+                data = {
+                    type: 'Severe Damage',
+                    rqi: (1.5 + Math.random() * 2.4).toFixed(1), // 1.5 - 3.9
+                    speed: Math.floor(15 + Math.random() * 11), // 15 - 25
+                    congestion: 'High',
+                    congLevel: 3,
+                    colorClass: 'text-red-500',
+                    bgClass: 'bg-red-50 border-red-200',
+                    icon: 'octagon-alert',
+                    message: "CRITICAL: Heavy structural damage/potholes detected. High risk of vehicle damage and severe traffic bottlenecks. Urgent repair needed."
+                };
+            } else {
+                // Fallback for names not starting with s, m, or d
+                data = {
+                    type: 'Moderate Wear (Default)',
+                    rqi: (4.5 + Math.random() * 2.5).toFixed(1), 
+                    speed: Math.floor(30 + Math.random() * 11), 
+                    congestion: 'Medium',
+                    congLevel: 2,
+                    colorClass: 'text-amber-500',
+                    bgClass: 'bg-amber-50 border-amber-200',
+                    icon: 'alert-circle',
+                    message: "Standard analysis applied. Minor surface defects identified. Caution advised during transit."
+                };
+            }
+
+            // Setup Media Container for Results
+            mediaContainer.innerHTML = ''; // Clear previous
+            if (objectUrl) {
+                if (isVideo) {
+                    mediaContainer.innerHTML = `<video src="${objectUrl}" autoplay loop muted class="w-full h-full object-cover opacity-80"></video>`;
+                } else {
+                    mediaContainer.innerHTML = `<img src="${objectUrl}" class="w-full h-full object-cover opacity-80" />`;
+                }
+            } else {
+                mediaContainer.innerHTML = `<div class="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-500"><i data-lucide="file-warning" class="w-12 h-12"></i></div>`;
+                lucide.createIcons();
+            }
+
+            // Start Animation Sequence
+            startProcessingAnimation(data);
+        }
+
+        function startProcessingAnimation(data) {
+            // Hide Upload, Show Processing
+            gsap.to(uploadSection, { 
+                opacity: 0, scale: 0.95, duration: 0.4, 
+                onComplete: () => {
+                    uploadSection.classList.add('hidden');
+                    processingSection.classList.remove('hidden');
+                    
+                    // Reset Processing Section explicitly to avoid white screen bug on re-runs
+                    gsap.fromTo(processingSection, {opacity: 0, scale: 1, y: 20}, {opacity: 1, scale: 1, y: 0, duration: 0.5});
+                    runLoader(data);
+                }
+            });
+        }
+
+        function runLoader(data) {
+            const steps = [
+                { title: "Extracting Metadata...", sub: "Parsing EXIF and visual bounds", time: 0 },
+                { title: "Applying Heuristics...", sub: "Detecting structural anomalies", time: 25 },
+                { title: "Calculating RQI...", sub: "Mapping surface to quality index", time: 50 },
+                { title: "Simulating Flow...", sub: "Estimating speed and congestion vectors", time: 75 },
+                { title: "Finalizing...", sub: "Generating diagnostic report", time: 90 }
+            ];
+
+            let progress = { val: 0 };
+            
+            gsap.to(progress, {
+                val: 100,
+                duration: 4, // 4 seconds of satisfying loading
+                ease: "power2.inOut",
+                onUpdate: () => {
+                    let pct = Math.floor(progress.val);
+                    progressPct.textContent = `${pct}%`;
+                    progressBar.style.width = `${pct}%`;
+
+                    // Update Text based on percentage
+                    const currentStep = steps.slice().reverse().find(s => pct >= s.time);
+                    if (currentStep) {
+                        if (procText.textContent !== currentStep.title) {
+                            procText.textContent = currentStep.title;
+                            procSubtext.textContent = currentStep.sub;
+                            // Add slight pop to text
+                            gsap.fromTo(procText, {opacity: 0.5, scale: 0.98}, {opacity: 1, scale: 1, duration: 0.2});
+                        }
+                    }
+                },
+                onComplete: () => {
+                    showResults(data);
+                }
+            });
+        }
+
+        function showResults(data) {
+            // Hide Processing, Show Results
+            gsap.to(processingSection, {
+                opacity: 0, scale: 1.05, duration: 0.4,
+                onComplete: () => {
+                    processingSection.classList.add('hidden');
+                    resultsSection.classList.remove('hidden');
+                    
+                    // Crucial fix: explicitly set opacity and transform of the container before animating children
+                    gsap.set(resultsSection, {opacity: 1, y: 0, scale: 1});
+                    
+                    // Populate Data
+                    populateResults(data);
+
+                    // Animate Results In
+                    gsap.fromTo(".result-item", 
+                        { opacity: 0, y: 40 }, 
+                        { opacity: 1, y: 0, duration: 0.8, stagger: 0.15, ease: "back.out(1.2)" }
+                    );
+
+                    // Animate Numbers
+                    animateNumbers(data);
+                }
+            });
+        }
+
+        function populateResults(data) {
+            statusTitle.textContent = data.type;
+            statusTitle.className = `font-display text-4xl font-bold ${data.colorClass}`;
+            
+            rqiBadge.className = `px-4 py-2 rounded-xl border flex flex-col items-center ${data.bgClass} ${data.colorClass}`;
+            rqiValue.textContent = "0.0"; // Set up for animation
+            
+            recommendation.textContent = data.message;
+            speedValue.textContent = "0"; // Set up for animation
+            
+            congestionLevel.textContent = data.congestion;
+            congestionLevel.className = `font-display text-3xl font-bold ${data.colorClass} mt-3`;
+
+            // Setup Congestion Bars
+            congBars.forEach((bar, index) => {
+                bar.className = 'h-1.5 flex-1 rounded-full transition-colors duration-500';
+                if (index < data.congLevel) {
+                    bar.classList.add(data.colorClass.replace('text-', 'bg-'));
+                } else {
+                    bar.classList.add('bg-zinc-100');
+                }
+            });
+
+            // Update Icon
+            statusIconBg.setAttribute('data-lucide', data.icon);
+            lucide.createIcons();
+
+            // Populate Terminal Stream
+            const lines = [
+                `[SYSTEM] Initializing parse...`,
+                `[METADATA] Dimensions mapped. Resolution acceptable.`,
+                `[HEURISTIC] Applying rule set Alpha-9.`,
+                `[ANALYSIS] Surface deviation detected at block [12,4].`,
+                `[CALC] Base RQI mapped to ${data.rqi}.`,
+                `[PHYSICS] V_max adjusted by index multiplier.`,
+                `[OUTPUT] Speed estimated at ${data.speed} km/h.`,
+                `[STATUS] Diagnostic sequence complete.`
+            ];
+            terminalStream.innerHTML = lines.map((l, i) => `<div class="opacity-0 translate-y-2 term-line" style="animation: slideUp 0.3s ease forwards ${i * 0.1}s">${l}</div>`).join('');
+        }
+
+        function animateNumbers(data) {
+            // Speed animation
+            gsap.to({val: 0}, {
+                val: data.speed,
+                duration: 2,
+                ease: "power3.out",
+                onUpdate: function() {
+                    speedValue.textContent = Math.floor(this.targets()[0].val);
+                }
+            });
+
+            // Speed Bar
+            setTimeout(() => {
+                speedBar.style.width = `${(data.speed / 80) * 100}%`;
+                speedBar.className = `h-full transition-all duration-1000 ease-out ${data.colorClass.replace('text-', 'bg-')}`;
+            }, 500);
+
+            // RQI Animation
+            gsap.to({val: 0}, {
+                val: parseFloat(data.rqi),
+                duration: 2,
+                ease: "power3.out",
+                onUpdate: function() {
+                    rqiValue.textContent = this.targets()[0].val.toFixed(1);
+                }
+            });
+        }
+
+        function resetApp() {
+            gsap.to(resultsSection, {
+                opacity: 0, y: 20, duration: 0.4,
+                onComplete: () => {
+                    resultsSection.classList.add('hidden');
+                    uploadSection.classList.remove('hidden');
+                    
+                    // Crucial fix: explicit setup to show upload section properly
+                    gsap.fromTo(uploadSection, {opacity: 0, scale: 0.95}, {opacity: 1, scale: 1, duration: 0.5});
+                    
+                    // Reset inputs
+                    fileInput.value = '';
+                    progressPct.textContent = "0%";
+                    progressBar.style.width = "0%";
+                    speedBar.style.width = "0%";
+                    procPreview.style.backgroundImage = 'none';
+                    procPreviewIcon.classList.remove('hidden');
+                    procPreviewIcon.innerHTML = `<i data-lucide="cpu" class="w-8 h-8 text-brand-orange animate-pulse"></i>`;
+                    lucide.createIcons();
+                }
+            });
+        }
+
+        // Extra CSS required dynamically for terminal stream
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes slideUp {
+                to { opacity: 1; transform: translateY(0); }
+            }
+        `;
+        document.head.appendChild(style);
+
+    </script>
+</body>
+</html>
